@@ -40,14 +40,14 @@ CFET2 的核心运行时。它提供 `Hub`、Thing、资源访问、Sample、中
 - 支持本地与远程事件订阅分离、Host 归一化与隔离、事件路由表和并发安全订阅清理。
 - 支持日志、中间件、配置和 Sample 上下文。
 - 已实现本地与远程 `SubscribeResource`、`[Cfet2Event]` 原生事件标识，以及符合资格的标量和容器资源内部周期观测。远程路径通过资源模块取得初始值，再经事件模块注册订阅；WebSocket 服务端已接入精确和正则资源订阅。完整 HTTP + WebSocket 应用链路的验证范围须以实际测试记录为准。
-- 已实现 `AutoObserveList` / `AutoDenyList`、公共资源快照比较、`Thing.PublishResourceIfChanged`、minDelta 阈值和 HTTP 事件订阅传输选择配置。当前项目版本为 3.2.0，APP 和通信模块均固定引用 Core 3.2.0；旧版包不能作为这些能力的依据。
+- 已实现 `AutoObserveList` / `AutoDenyList`、公共资源快照比较、`Thing.PublishResourceIfChanged`、minDelta 阈值和 HTTP 事件订阅传输选择配置。当前项目版本为 3.3.0，APP 和通信模块均固定引用 Core 3.3.0；旧版包不能作为这些能力的依据。
 
 ## 快速开始
 
 安装 Core：
 
 ```powershell
-dotnet add package CFET2Core --version 3.2.0
+dotnet add package CFET2Core --version 3.3.0
 ```
 
 最小宿主示例：
