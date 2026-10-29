@@ -28,6 +28,9 @@ namespace Jtext103.CFET2.Core.Resource
 
         public ResourceTypes ResourceType { get; protected set; } = ResourceTypes.Abstract;
 
+        /// <summary>Excludes this resource from resource subscriptions and polling.</summary>
+        public bool NoEvent { get; internal set; }
+
         public bool SupportsNativeEvent { get; internal set; } = false;
 
         /// <summary>

@@ -21,6 +21,7 @@ namespace Jtext103.CFET2.Core
     public partial class HubMaster
     {
         private static HubMaster instance;
+        internal static IReadOnlyDictionary<string, ResourceBase> CurrentResources => instance?.Resources;
         #region props
         /// <summary>
         /// the directory that holds all the assembly dlls for thing that later loaded into the Hub

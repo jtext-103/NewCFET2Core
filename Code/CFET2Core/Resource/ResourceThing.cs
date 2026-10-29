@@ -66,6 +66,14 @@ namespace Jtext103.CFET2.Core.Resource
         {
             var thingType = TheThing.GetType();
             extractMenbers(thingType);
+            // Validate the logical resource before constructing any implementations.
+            foreach (var group in thingMembers.GroupBy(m => getResourceName(m.Key), StringComparer.InvariantCultureIgnoreCase))
+            {
+                var disabled = group.Where(m => m.Key.GetCustomAttribute<Cfet2NoEventAttribute>(true) != null).ToArray();
+                var native = group.Where(m => hasNativeEvent(m.Key)).ToArray();
+                if (disabled.Length != 0 && native.Length != 0)
+                    throw new BadThingImplementaionException($"Thing '{thingType.FullName}', resource '{group.Key}': Cfet2NoEvent and Cfet2Event cannot coexist; remove one attribute. Members: {string.Join(", ", disabled.Concat(native).Select(m => m.Key.Name).Distinct())}");
+            }
             foreach (var member in thingMembers)
             {
                 switch (member.Value)
@@ -110,6 +118,7 @@ namespace Jtext103.CFET2.Core.Resource
             }
             var newStatus = new ResourceStatus(resName,this);
             newStatus.SupportsNativeEvent = hasNativeEvent(member);
+            newStatus.NoEvent = member.GetCustomAttribute<Cfet2NoEventAttribute>(true) != null;
             markNativeEventHandled(member);
             newStatus.AddImplementation(member);
             Resources[resName] = newStatus;
@@ -159,6 +168,7 @@ namespace Jtext103.CFET2.Core.Resource
                 newRes.SupportsNativeEvent = true;
                 markNativeEventHandled(member);
             }
+            newRes.NoEvent |= member.GetCustomAttribute<Cfet2NoEventAttribute>(true) != null;
            ((ResourceConfig)newRes).AddImplementation(member);
 
         }
@@ -220,6 +230,10 @@ namespace Jtext103.CFET2.Core.Resource
             var members = thingType.GetMembers();
             foreach (var member in members)
             {
+                if (member.GetCustomAttribute<Cfet2NoEventAttribute>(true) != null &&
+                    member.GetCustomAttribute<Cfet2StatusAttribute>(true) == null &&
+                    member.GetCustomAttribute<Cfet2ConfigAttribute>(true) == null)
+                    throw new BadThingImplementaionException($"Thing '{thingType.FullName}', member '{member.Name}': Cfet2NoEvent must be used with Cfet2Status or Cfet2Config.");
                 var attrs = member.GetCustomAttributes();
                 foreach (var attr in attrs)
                 {

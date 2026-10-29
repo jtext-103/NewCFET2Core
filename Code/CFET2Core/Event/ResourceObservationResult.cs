@@ -1,7 +1,7 @@
 namespace Jtext103.CFET2.Core.Event
 {
     public enum ResourceObservationStatus { Started, Shared, Skipped, Failed }
-    public enum ResourceObservationReason { None, DeniedByAutoDenyList, ListMatchFailed }
+    public enum ResourceObservationReason { None, DeniedByAutoDenyList, ListMatchFailed, NoEvent }
 
     /// <summary>Acquisition-time result, not a live health report. The caller owns Handle when non-null.</summary>
     public sealed class ResourceObservationResult

@@ -326,6 +326,8 @@ namespace Jtext103.CFET2.Core
                 throw new WrongResourceActionException("SubscribeResource only supports Status and Config resources: " + resource.Path);
             }
 
+            if (resource.NoEvent) return SkipResourceSubscription(resource.Path);
+
             bool needsObservation = !resource.SupportsNativeEvent && !resource.Info.HasGetterParameters;
             if (needsObservation && !string.Equals(eventType, "changed", StringComparison.InvariantCultureIgnoreCase))
             {
@@ -344,6 +346,7 @@ namespace Jtext103.CFET2.Core
             ensureValidSubscribeInitialValue(initialValue, resource.Path);
 
             var filter = CreateExactSubscriptionFilter(resourceUri, uri, eventType);
+            filter.IsResourceSubscription = true;
             var token = Subscribe(filter, handler);
             try
             {
@@ -376,12 +379,14 @@ namespace Jtext103.CFET2.Core
             myMaster.MyEventHub.GetFullHost(uri.Scheme, uri.Host, uri.Port);
             var initialValue = TryGetResourceSampleWithUri(resourceUri);
             ensureValidSubscribeInitialValue(initialValue, resourceUri);
+            if (HasNoEventMetadata(initialValue)) return SkipResourceSubscription(resourceUri);
             if (initialValue.ResourceType != ResourceTypes.Status && initialValue.ResourceType != ResourceTypes.Config)
             {
                 throw new WrongResourceActionException("SubscribeResource only supports Status and Config resources: " + resourceUri);
             }
 
             var filter = CreateExactSubscriptionFilter(resourceUri, uri, eventType);
+            filter.IsResourceSubscription = true;
             var token = Subscribe(filter, handler);
             if (!myMaster.MyEventHub.IsSubscribed(token))
             {

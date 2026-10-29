@@ -50,12 +50,36 @@ namespace Jtext103.CFET2.Core
         /// Remote filters use the existing event transport; per-resource results are unavailable remotely.</summary>
         public ResourceGroupSubscription SubscribeResources(EventFilter filter, Action<EventArg> handler)
         {
+            return SubscribeWithObservation(filter, handler, true);
+        }
+
+        /// <summary>Transport bridge for ordinary events that also acquire eligible resource observations.
+        /// Unlike SubscribeResources, active publications from NoEvent sources are delivered.</summary>
+        public ResourceGroupSubscription SubscribeEventsWithObservation(EventFilter filter, Action<EventArg> handler)
+        {
+            return SubscribeWithObservation(filter, handler, false);
+        }
+
+        private ResourceGroupSubscription SubscribeWithObservation(EventFilter filter, Action<EventArg> handler, bool resourceSubscription)
+        {
             if (handler == null) throw new ArgumentNullException(nameof(handler));
             var snapshot = SnapshotObservationFilter(filter);
+            snapshot.IsResourceSubscription = resourceSubscription;
             var eventHub = myMaster.MyEventHub;
             bool remote = !string.IsNullOrEmpty(snapshot.Host);
             // Complete matching before registering anything, so a timeout cannot leave a partial subscription.
             var resources = remote ? Array.Empty<ResourceBase>() : MatchLocalResourcesSnapshot(snapshot);
+            var sourceMatches = remote ? Array.Empty<ResourceBase>() : myMaster.Resources.Values
+                .Where(r => snapshot.MatchesSource(r.Path)).ToArray();
+            var disabled = sourceMatches.Where(r => r.NoEvent).ToArray();
+            resources = resources.Concat(disabled).GroupBy(r => r.Path, StringComparer.InvariantCultureIgnoreCase)
+                .Select(g => g.First()).ToArray();
+            // A rule with no directory match may still receive actively published events.
+            // Only skip the whole subscription when every source rule resolves to disabled resources.
+            if (resourceSubscription && sourceMatches.Length != 0 && sourceMatches.All(r => r.NoEvent) &&
+                snapshot.EverySourceMatches(sourceMatches.Select(r => r.Path).ToArray()))
+                return new ResourceGroupSubscription(Token.CreateInactive(), resources.Select(eventHubResource =>
+                    eventHub.AcquireResourceObservation(eventHubResource)).ToArray());
             var token = eventHub.Subscribe(snapshot, handler);
             try
             {
@@ -71,7 +95,7 @@ namespace Jtext103.CFET2.Core
                         var result = eventHub.AcquireResourceObservation(resource);
                         if (result.Handle != null) group.Add(result.Handle);
                         results.Add(result);
-                        if (result.Status == ResourceObservationStatus.Failed || result.Status == ResourceObservationStatus.Skipped)
+                        if (result.ReasonCode != ResourceObservationReason.NoEvent && (result.Status == ResourceObservationStatus.Failed || result.Status == ResourceObservationStatus.Skipped))
                             logger.Warn($"Observation {result.Status} for {result.ResourcePath}: {result.Reason}");
                     }
                     group.ThrowIfDisposed();

@@ -1,5 +1,27 @@
 # CFET2 Core
 
+## Cfet2NoEvent
+
+```csharp
+[Cfet2Status, Cfet2NoEvent]
+public string DeviceModel => "CFET2";
+
+using var subscription = MyHub.SubscribeResource("/device/DeviceModel", OnChanged);
+if (subscription.Status == ResourceSubscriptionStatus.Skipped)
+    Console.WriteLine(subscription.Reason); // 不读取 InitialValue
+```
+
+`Cfet2NoEvent` 只允许与 Status/Config 资源声明组合。Config 的任一实现标记后，整个资源生效；与 `Cfet2Event` 在同一成员或同名 Config 的不同实现上同时出现，注册时抛出 `BadThingImplementaionException`，包含 Thing、资源及成员信息。
+
+本地精确资源订阅返回 `Skipped / NoEvent`，不读 getter；`InitialValue` 为 null，Token 为未注册、可重复 Dispose 的空操作 Token。正常订阅返回 `Created`；远程 Created 仍不代表远端 ACK。远程允许先 GET 一次，再根据响应中的 `NoEvent` 跳过。旧端不提供字段时兼容原行为。
+
+`SubscribeResources` 排除标记资源的所有事件类型，并保留逐资源跳过诊断；全部目标被禁止时返回空操作订阅。`AcquireResourceObservation`、自动观察列表和 MQTT 观察租约均返回 `Skipped`、`ResourceObservationReason.NoEvent`，没有观察句柄。自动观察白名单不能覆盖该标记。
+
+现有 Config 的 Insert/Delete 动作本身尚未实现，本次不新增这些操作；属性汇总逻辑不限制 ConfigAction，仍由原有动作校验决定资源能否注册。
+
+普通 `Subscribe`、`Publish`、`PublishResource` 和 Get/Set 仍可使用。`EventFilter.IsResourceSubscription` 区分资源订阅；资源订阅 API 自动设置该字段。`EventArg.NoEvent` 是源端资源元数据，不依赖 sample 或精简消息格式。通信模块使用 `SubscribeEventsWithObservation` 保留普通事件投递，同时只观察符合条件的资源。
+
+
 ## 资源订阅的建立与发布
 
 `SubscribeResource` 返回 `ResourceSubscription`，通过 `InitialValue` 读取初始值，通过 `Dispose()` 取消订阅。初始 Get 失败时抛错。远程返回只表示初始 Get 与本地事件注册完成，不等待远端成功 ACK；后续失败须查看 WebSocket Pending/Active/Failed 状态、LastError 和日志。初始 Get 与订阅并非原子操作，不保证覆盖两者之间的每次变化。

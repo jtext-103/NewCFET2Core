@@ -155,6 +155,7 @@ namespace Jtext103.CFET2.Core.Resource
                 var info = new ResourceInfo();
                 info.Type = ResourceTypes.Status;
                 info.SupportsNativeEvent = SupportsNativeEvent;
+                info.NoEvent = NoEvent;
                 info.Implementations.Add(AccessAction.get, (PropertyGet == null) ? (MemberInfo)MethodGet : (MemberInfo)PropertyGet);
                 return info;
             }

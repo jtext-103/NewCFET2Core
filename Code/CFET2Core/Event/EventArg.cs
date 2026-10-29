@@ -32,6 +32,9 @@ namespace Jtext103.CFET2.Core.Event
         /// </summary>
         public string Source { get; set; }
 
+        /// <summary>Source-owned resource metadata, independent of sample payload and performance level.</summary>
+        public bool NoEvent { get; set; }
+
 
         /// <summary>
         /// a string to specify the event tyep you interested in

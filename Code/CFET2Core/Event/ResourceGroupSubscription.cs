@@ -13,6 +13,7 @@ namespace Jtext103.CFET2.Core.Event
             ObservationResults = Array.AsReadOnly(results.ToArray());
         }
 
+        public ResourceSubscriptionStatus Status => Token.IsInactive ? ResourceSubscriptionStatus.Skipped : ResourceSubscriptionStatus.Created;
         public Token Token { get; }
         public IReadOnlyList<ResourceObservationResult> ObservationResults { get; }
         /// <summary>Remote protocols do not report per-resource observation results in this version.</summary>

@@ -11,6 +11,10 @@ namespace Jtext103.CFET2.Core.Event
     /// </summary>
     public class Token : IDisposable
     {
+        /// <summary>True for a skipped subscription; this token is never registered.</summary>
+        public bool IsInactive { get; }
+        internal static Token CreateInactive() => new Token();
+        private Token() { IsInactive = true; Id = Guid.NewGuid(); Host = string.Empty; }
         EventHub hub { get;  }
         /// <summary>
         /// 
@@ -25,7 +29,7 @@ namespace Jtext103.CFET2.Core.Event
         /// </summary>
         public void Dispose()
         {
-            hub.Unsubscribe(this);
+            if (!IsInactive) hub.Unsubscribe(this);
         }
         /// <summary>
         /// 

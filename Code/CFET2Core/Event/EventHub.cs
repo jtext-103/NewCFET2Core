@@ -261,6 +261,7 @@ namespace Jtext103.CFET2.Core.Event
         // may use this boundary; callers must not subsequently mutate their metadata/context.
         internal bool TryEnqueuePrepared(EventArg prepared)
         {
+            prepared.NoEvent = IsNoEventSource(prepared.Source);
             lock (lifecycleLock)
             {
                 if (disposed) return false;
@@ -418,6 +419,12 @@ namespace Jtext103.CFET2.Core.Event
         internal ResourceObservationResult AcquireResourceObservation(ResourceBase resource, ISample initialSample = null)
         {
             ThrowIfDisposed();
+            if (resource.NoEvent)
+            {
+                logger.Warn($"Observation Skipped for {resource.Path}: disabled by Cfet2NoEvent.");
+                return new ResourceObservationResult(resource.Path, ResourceObservationStatus.Skipped,
+                    "Automatic observation is disabled by Cfet2NoEvent.", reasonCode: ResourceObservationReason.NoEvent);
+            }
             try
             {
                 if (autoDenyFilters.Any(filter => filter.Matches(resource.Path, "changed")))
@@ -457,7 +464,7 @@ namespace Jtext103.CFET2.Core.Event
 
         internal bool IsSubscribed(Token token)
         {
-            if (token == null || disposed)
+            if (token == null || token.IsInactive || disposed)
             {
                 return false;
             }
@@ -483,7 +490,7 @@ namespace Jtext103.CFET2.Core.Event
         [Obsolete]
         public void Unsubscribe(Token token)
         {
-            if (token == null || disposed)
+            if (token == null || token.IsInactive || disposed)
             {
                 return;
             }
@@ -727,6 +734,25 @@ namespace Jtext103.CFET2.Core.Event
             {
                 logger.Error($"Event handler failed: {ex.Message}");
             }
+        }
+
+        private static bool IsNoEventSource(string source)
+        {
+            if (string.IsNullOrEmpty(source)) return false;
+            var resources = HubMaster.CurrentResources;
+            if (resources == null) return false;
+            // Exact paths first; then parameterized resource sources (path/query arguments).
+            if (resources.TryGetValue(source, out var exact)) return exact.NoEvent;
+            int query = source.IndexOf('?');
+            var path = query < 0 ? source : source.Substring(0, query);
+            while (!string.IsNullOrEmpty(path))
+            {
+                if (resources.TryGetValue(path, out var resource)) return resource.NoEvent;
+                int slash = path.LastIndexOf('/');
+                if (slash <= 0) break;
+                path = path.Substring(0, slash);
+            }
+            return false;
         }
 
         private bool tryMatchSubscriber(Subscriber subscriber, EventArg eventArg)

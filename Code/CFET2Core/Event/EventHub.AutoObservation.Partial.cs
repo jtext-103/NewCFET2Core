@@ -66,7 +66,7 @@ namespace Jtext103.CFET2.Core.Event
                     // The application owns resident handles. Diagnostics must not let callers release them.
                     results.Add(new ResourceObservationResult(result.ResourcePath, result.Status, result.Reason,
                         reasonCode: result.ReasonCode));
-                    if (result.Status == ResourceObservationStatus.Skipped || result.Status == ResourceObservationStatus.Failed)
+                    if (result.ReasonCode != ResourceObservationReason.NoEvent && (result.Status == ResourceObservationStatus.Skipped || result.Status == ResourceObservationStatus.Failed))
                         logger.Warn($"AutoObserveList {result.Status} for {result.ResourcePath}: {result.Reason}");
                 }
                 autoObservationHandles.ThrowIfDisposed();

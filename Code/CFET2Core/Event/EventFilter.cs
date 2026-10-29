@@ -27,6 +27,9 @@ namespace Jtext103.CFET2.Core.Event
         /// </summary>
         public int PerformanceLevel { get; set; } = 0;
 
+        /// <summary>Resource subscriptions exclude Cfet2NoEvent sources; ordinary event subscriptions do not.</summary>
+        public bool IsResourceSubscription { get; set; }
+
 
         public static TimeSpan MatchTimeout { get; } = TimeSpan.FromMilliseconds(100);
         private List<Regex> resourceRegexMatches = new List<Regex>();
@@ -109,6 +112,7 @@ namespace Jtext103.CFET2.Core.Event
             (resourceRegexMatches, eventTypeRegexMatches) = makeRegexFilter(SourcesAndTypes);
             Host = EventHub.NormalizeHost(oldFilter.Host);
             PerformanceLevel = oldFilter.PerformanceLevel;
+            IsResourceSubscription = oldFilter.IsResourceSubscription;
         }
 
         /// <summary>
@@ -149,6 +153,7 @@ namespace Jtext103.CFET2.Core.Event
         /// <returns>is this event match the event filter, if so it means it need to be handled</returns>
         public bool Predicate(EventArg eventArg)
         {
+            if (IsResourceSubscription && eventArg.NoEvent) return false;
             return Matches(eventArg.Source, eventArg.EventType);
         }
 
@@ -174,6 +179,21 @@ namespace Jtext103.CFET2.Core.Event
         }
 
 
+
+        /// <summary>Matches only the source expression, independent of event type.</summary>
+        public bool MatchesSource(string resource)
+        {
+            return resourceRegexMatches.Any(regex => { var match = regex.Match(resource); return match.Success && match.Value == resource; });
+        }
+
+        internal bool EverySourceMatches(IReadOnlyCollection<string> resources)
+        {
+            return resourceRegexMatches.All(regex => resources.Any(resource =>
+            {
+                var match = regex.Match(resource);
+                return match.Success && match.Value == resource;
+            }));
+        }
 
         private (List<Regex>, List<Regex>) makeRegexFilter(List<SourceAndTypeFilter> filters)
         {
