@@ -1,123 +1,243 @@
+# Copy this file and ci/publish-via-github.sh unchanged to every package repository.
 stages:
   - versionBuild
   - publish
 
-variables:
-  NUGET_SOURCE: "https://api.nuget.org/v3/index.json"
-  GITLAB_SERVER: "120.55.75.228:23080"
-
 before_script:
-  - export PATH=$PATH:/home/gitlab-runner/.dotnet
-  - export DOTNET_ROOT=/home/gitlab-runner/.dotnet
+  - export PATH="$PATH:/home/gitlab-runner/.dotnet"
   - dotnet --version
 
 versionBuild:
   stage: versionBuild
+  resource_group: cfet-version-build
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
-    - whoami
-    - id
-    # 设置 Git 凭证
-    - echo "http://${CI_PUSH_USER}:${CI_PUSH_TOKEN}@${GITLAB_SERVER}" > ~/.git-credentials
-    - chmod 600 ~/.git-credentials
-    - git config --global credential.helper store
-    - git config --global --list | grep credential
-    - cat ~/.git-credentials
-    # 清理 git 状态文件
-    - if [ -d ".git/rebase-merge" ]; then rm -rf ".git/rebase-merge"; fi
-    - if [ -d ".git/rebase-apply" ]; then rm -rf ".git/rebase-apply"; fi
-    - if [ -f ".git/MERGE_HEAD" ]; then rm -f ".git/MERGE_HEAD"; fi
-    - if [ -f ".git/index.lock" ]; then rm -f ".git/index.lock"; fi
-    # 配置 Git用户信息
-    - git config --global user.email "ci@example.com"
-    - git config --global user.name "CI Bot"
-    # Checkout到一个真正的分支
-    - git checkout -B $CI_COMMIT_BRANCH
-    # 根据token连接到remote
-    - git remote set-url origin "http://${CI_PUSH_USER}:${CI_PUSH_TOKEN}@${GITLAB_SERVER}/${CI_PROJECT_PATH}.git"
-    # 查看凭证
-    - git config --global --list | grep credential
-    - cat ~/.git-credentials
-    # 合并远程的更新
-    - git fetch origin $CI_COMMIT_BRANCH
-    - git rebase origin/$CI_COMMIT_BRANCH
-    # 递归查找唯一的非测试项目，忽略文件名包含 Test 的项目（不区分大小写）
     - |
-      mapfile -d '' -t csproj_candidates < <(
-        find "$CI_PROJECT_DIR" \
-          -type d \( -name .git -o -name bin -o -name obj \) -prune -o \
-          -type f -name "*.csproj" ! -iname "*test*" -print0
-      )
-      if [ "${#csproj_candidates[@]}" -eq 0 ]; then
-        echo "Error: no non-test csproj found"
-        exit 1
-      elif [ "${#csproj_candidates[@]}" -gt 1 ]; then
-        echo "Error: multiple non-test csproj files found; expected exactly one:"
-        printf '  %s\n' "${csproj_candidates[@]}"
-        exit 1
-      fi
-      csproj="${csproj_candidates[0]}"
-    - echo "Found csproj $csproj"
-    # 提取当前版本号
-    - version=$(grep -oP '<Version>\K[^<]+' "$csproj" | head -1)
-    - if [ -z "$version" ]; then echo "Version not found in csproj"; exit 1; fi
-    - echo "Current version $version"
-    # 分割版本号
-    - IFS='.' read -r major minor patch <<< "$version"
-    - if [ -z "$major" ] || [ -z "$minor" ] || [ -z "$patch" ]; then echo "Error Invalid version format (expected a.b.c)"; exit 1; fi
-    # 获取提交的批注
-    - echo "Commit message $CI_COMMIT_MESSAGE"
-    # 判断批注结尾标识并更新版本号（修复多行脚本语法）
-    - if echo "$CI_COMMIT_MESSAGE" | grep -qE -- "-a\s*$"; then major=$((major + 1)); minor=0; patch=0; elif echo "$CI_COMMIT_MESSAGE" | grep -qE -- "-b\s*$"; then minor=$((minor + 1)); patch=0; else patch=$((patch + 1)); fi
-    - newVersion="$major.$minor.$patch"
-    - echo "Update version from $version to $newVersion"
-    # 更新 csproj 文件中的版本号
-    - sed -i "s/<Version>$version<\/Version>/<Version>$newVersion<\/Version>/" "$csproj"
-    # 验证版本号更新
-    - updated_version=$(grep -oP '<Version>\K[^<]+' "$csproj" | head -1)
-    - echo "Updated version in file $updated_version"
-    # 提交说明包含独立的 -notest 标记时跳过测试；构建、打包和发布照常执行。
-    # 与版本标记组合时，将 -a/-b 保留在末尾，例如：发布更新 -notest -b。
-    - |
-      if printf '%s\n' "$CI_COMMIT_MESSAGE" | grep -qE -- '(^|[[:space:]])-notest([[:space:]]|$)'; then
-        echo "Tests skipped: -notest explicitly requested in commit message"
-      else
-        mapfile -d '' -t test_projects < <(
-          find "$CI_PROJECT_DIR" \
-            -type d \( -name .git -o -name bin -o -name obj \) -prune -o \
-            -type f -name "*.csproj" -print0
-        )
-        test_count=0
-        for test_project in "${test_projects[@]}"; do
-          if grep -qE '<IsTestProject>[[:space:]]*true[[:space:]]*</IsTestProject>|MSTest\.Sdk|Microsoft\.NET\.Test\.Sdk' "$test_project"; then
-            echo "Running tests: $test_project"
-            dotnet test "$test_project" --configuration Release || exit 1
-            test_count=$((test_count + 1))
-          fi
-        done
-        echo "Test projects completed: $test_count"
-      fi
-    # 提交更改
-    - git add "$csproj"
-    - git commit -m "semver from $version to $newVersion [ci skip] - $CI_COMMIT_MESSAGE"
-    - git status
-    - git branch
-    # 推送到远程
-    - git push origin $CI_COMMIT_BRANCH
-    # build
-    - dotnet restore "$csproj"
-    - dotnet build "$csproj" --configuration Release --no-restore
-    - dotnet pack "$csproj" --configuration Release --no-build --output "$CI_PROJECT_DIR/artifacts"
+      set +x
+      set -euo pipefail
+      python3 - <<'PY'
+      # CFET_BUILD_PY_BEGIN
+      from contextlib import ExitStack
+      import base64
+      import json
+      import os
+      from pathlib import Path
+      import re
+      import subprocess
+      from urllib.parse import quote, unquote, urlsplit, urlunsplit
+      from urllib.request import Request, HTTPRedirectHandler, build_opener
+      from urllib.error import HTTPError
+      import xml.etree.ElementTree as ET
+      import zipfile
+
+      def release_mode(message):
+          words = message.split()
+          flags = set(words) & {"-a", "-b", "-sameversion"}
+          if len(flags) > 1:
+              raise ValueError("Use only one of -a, -b, -sameversion")
+          for flag in ("-a", "-b"):
+              if flag in flags and words[-1] != flag:
+                  raise ValueError(flag + " must be at the end of the commit message")
+          return next(iter(flags), "patch"), "-notest" in words
+
+      def next_version(version, mode):
+          if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version):
+              raise ValueError("Version must be a normalized a.b.c value")
+          major, minor, patch = map(int, version.split("."))
+          if mode == "-sameversion":
+              return version
+          if mode == "-a":
+              return "{}.0.0".format(major + 1)
+          if mode == "-b":
+              return "{}.{}.0".format(major, minor + 1)
+          return "{}.{}.{}".format(major, minor, patch + 1)
+
+      def execute(args, root, environment, capture=False):
+          result = subprocess.run(args, cwd=root, env=environment, capture_output=True,
+                                  text=True, encoding="utf-8", errors="replace")
+          if args[0] != "git" and (not capture or result.returncode):
+              print(result.stdout + result.stderr, end="", flush=True)
+          if result.returncode:
+              # Never include command arguments, Git remote URLs or credentials in exceptions.
+              if args[0] == "git":
+                  output = (result.stdout + result.stderr).lower()
+                  categories = (
+                      ("authentication failed", "authentication failed; check CI_PUSH_USER / CI_PUSH_TOKEN"),
+                      ("http basic: access denied", "authentication denied; check token validity and repository permissions"),
+                      ("could not read username", "Git could not obtain the repository username"),
+                      ("could not read password", "Git could not obtain the repository password"),
+                      ("could not resolve host", "Git server hostname could not be resolved"),
+                      ("failed to connect", "connection to Git server failed; check advertised URL and port"),
+                      ("connection refused", "Git server refused the connection; check advertised URL and port"),
+                      ("not found", "repository or authentication helper not found; check URL and access"),
+                      ("permission denied", "permission denied; check repository and helper permissions"),
+                      ("unable to update url base from redirection", "Git server redirected to an incompatible URL"),
+                  )
+                  detail = next((message for pattern, message in categories if pattern in output),
+                                "unclassified Git failure; raw output withheld to protect credentials")
+                  operation = args[3] if len(args) > 3 and args[3] in ("fetch", "push", "checkout", "commit", "remote", "config", "rev-parse", "add") else "operation"
+                  raise RuntimeError("git {} failed (exit {}): {}".format(operation, result.returncode, detail))
+              raise RuntimeError(args[0] + " operation failed (exit {})".format(result.returncode))
+          return result.stdout.strip()
+
+      def git_credentials(environment):
+          # Legacy CI inserted these variables directly into a URL. Decode once
+          # before re-encoding, so an existing %40 does not become %2540.
+          return tuple(unquote(environment[key]) for key in ("CI_PUSH_USER", "CI_PUSH_TOKEN"))
+
+      def diagnose_git_http(clean_url, environment):
+          if not clean_url.startswith(("http://", "https://")):
+              return
+          # Read-only check using the same credentials, independent of Git configuration.
+          # Never follow redirects with an Authorization header or print response bodies.
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, request, fp, code, message, headers, new_url):
+                  return None
+          try:
+              parts = urlsplit(clean_url)
+              endpoint = urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1], parts.path + "/info/refs", "service=git-upload-pack", ""))
+              print("Git HTTP diagnostic target: " + endpoint, flush=True)
+              for key in ("CI_PUSH_USER", "CI_PUSH_TOKEN"):
+                  value = environment[key]
+                  print("{}: surrounding_whitespace={}, contains_newline={}, file_variable_path={}".format(
+                      key, value != value.strip(), "\n" in value or "\r" in value,
+                      os.path.isfile(value)), flush=True)
+              username, password = git_credentials(environment)
+              auth = base64.b64encode((username + ":" + password).encode()).decode()
+              request = Request(endpoint, headers={"Authorization": "Basic " + auth})
+              with build_opener(NoRedirect()).open(request, timeout=15) as response:
+                  print("Direct Git HTTP status: {}".format(response.status), flush=True)
+          except HTTPError as error:
+              print("Direct Git HTTP status: {} (redirects disabled)".format(error.code), flush=True)
+              error.close()
+          except Exception:
+              print("Direct Git HTTP check failed; error details withheld to protect credentials", flush=True)
+
+      def discover(root, environment):
+          candidates, tests = [], []
+          for folder, dirs, files in os.walk(root):
+              dirs[:] = sorted(d for d in dirs if d not in (".git", "bin", "obj", "artifacts"))
+              for name in sorted(files):
+                  if not name.endswith(".csproj"):
+                      continue
+                  project = Path(folder) / name
+                  execute(["dotnet", "restore", str(project), "-p:Configuration=Release"], root, environment)
+                  output = execute(["dotnet", "msbuild", str(project), "-nologo", "-p:Configuration=Release",
+                                    "-getProperty:IsTestProject,IsPackable,PackageId,Version"], root, environment, True)
+                  properties = json.loads(output[output.index("{"):])["Properties"]
+                  if properties.get("IsTestProject", "").lower() == "true":
+                      tests.append(project)
+                  elif properties.get("IsPackable", "").lower() == "true":
+                      candidates.append((project, properties))
+          if len(candidates) != 1:
+              raise ValueError("Expected exactly one packable non-test project, found {}".format(len(candidates)))
+          return candidates[0], tests
+
+      def package_identity(path):
+          with zipfile.ZipFile(path) as archive:
+              specs = [n for n in archive.namelist() if n.endswith(".nuspec") and "/" not in n]
+              if len(specs) != 1:
+                  raise ValueError("Expected one package nuspec")
+              tree = ET.fromstring(archive.read(specs[0]))
+              for element in tree.iter():
+                  element.tag = element.tag.rsplit("}", 1)[-1]
+              return tree.findtext("metadata/id"), tree.findtext("metadata/version")
+
+      def build(root, message, environment):
+          mode, skip_tests = release_mode(message)
+          root = Path(root).resolve()
+          environment = dict(environment)
+          with ExitStack() as cleanup:
+              def git(*args):
+                  return execute(["git", "-c", "credential.helper=", *args], root, environment, True)
+
+              if mode != "-sameversion":
+                  for key in ("CI_PUSH_USER", "CI_PUSH_TOKEN", "CI_PROJECT_URL", "CI_DEFAULT_BRANCH", "CI_COMMIT_SHA"):
+                      if not environment.get(key):
+                          raise ValueError("Missing variable: " + key)
+                  environment.update(GIT_TERMINAL_PROMPT="0", LANG="C")
+                  branch = environment["CI_DEFAULT_BRANCH"]
+                  clean_url = environment["CI_PROJECT_URL"].rstrip("/") + ".git"
+                  remote_url = clean_url
+                  if clean_url.startswith(("http://", "https://")):
+                      parts = urlsplit(clean_url)
+                      authority = parts.netloc.rsplit("@", 1)[-1]
+                      clean_url = urlunsplit((parts.scheme, authority, parts.path, parts.query, parts.fragment))
+                      username, password = git_credentials(environment)
+                      credentials = quote(username, safe="") + ":" + quote(password, safe="")
+                      remote_url = urlunsplit((parts.scheme, credentials + "@" + authority, parts.path, parts.query, parts.fragment))
+                  # Use the legacy URL authentication flow, without printing credentials.
+                  # Restore the credential-free URL on both success and failure.
+                  cleanup.callback(git, "remote", "set-url", "origin", clean_url)
+                  git("remote", "set-url", "origin", remote_url)
+                  try:
+                      git("fetch", "origin", branch)
+                  except RuntimeError:
+                      diagnose_git_http(clean_url, environment)
+                      raise
+                  if git("rev-parse", "FETCH_HEAD") != environment["CI_COMMIT_SHA"]:
+                      raise RuntimeError("Default branch has advanced; run the latest pipeline instead of publishing stale code")
+                  git("checkout", "-B", branch, environment["CI_COMMIT_SHA"])
+                  git("config", "user.name", "CFET2 CI")
+                  git("config", "user.email", "ci@example.com")
+
+              (project, properties), tests = discover(root, environment)
+              version = properties["Version"]
+              updated = next_version(version, mode)
+              raw = project.read_bytes()
+              matches = list(re.finditer(rb"<Version>\s*([0-9]+\.[0-9]+\.[0-9]+)\s*</Version>", raw))
+              if len(matches) != 1 or matches[0][1].decode() != version:
+                  raise ValueError("Declare one literal <Version>a.b.c</Version> in the production csproj")
+              if not properties.get("PackageId"):
+                  raise ValueError("PackageId is missing")
+              print("Package {}: {} -> {} ({})".format(properties["PackageId"], version, updated, mode), flush=True)
+              if updated != version:
+                  start, end = matches[0].span(1)
+                  project.write_bytes(raw[:start] + updated.encode() + raw[end:])
+              if skip_tests:
+                  print("Tests skipped: explicit -notest", flush=True)
+              else:
+                  for test in tests:
+                      execute(["dotnet", "test", str(test), "--configuration", "Release", "--no-restore"], root, environment)
+                  print("Test projects completed: {}".format(len(tests)), flush=True)
+              if updated != version:
+                  git("add", "--", str(project))
+                  git("commit", "-m", "semver from {} to {} [skip ci]".format(version, updated))
+                  git("push", "origin", "HEAD:refs/heads/" + environment["CI_DEFAULT_BRANCH"])
+              else:
+                  print("Version unchanged; no version commit or push", flush=True)
+              execute(["dotnet", "build", str(project), "--configuration", "Release", "--no-restore"], root, environment)
+              artifacts = root / "artifacts"
+              artifacts.mkdir(exist_ok=True)
+              if artifacts.is_symlink() or artifacts.resolve().parent != root:
+                  raise ValueError("Artifacts must stay inside the project workspace")
+              for old in artifacts.glob("*.nupkg"):
+                  if old.resolve().parent != artifacts.resolve():
+                      raise ValueError("Unexpected artifact symlink")
+                  old.unlink()
+              execute(["dotnet", "pack", str(project), "--configuration", "Release", "--no-build", "--no-restore", "--output", str(artifacts)], root, environment)
+              packages = list(artifacts.glob("*.nupkg"))
+              if len(packages) != 1 or package_identity(packages[0]) != (properties["PackageId"], updated):
+                  raise ValueError("Built package identity does not match the selected project/version")
+              print("Packaged and checked: " + packages[0].name, flush=True)
+
+      if __name__ == "__main__":
+          build(os.environ["CI_PROJECT_DIR"], os.environ.get("CI_COMMIT_MESSAGE", ""), os.environ)
+      # CFET_BUILD_PY_END
+      PY
   artifacts:
     paths:
       - artifacts/*.nupkg
-    expire_in: 1 hour
+    expire_in: 1 day
 
 publish:
   stage: publish
-  script:
-    - ls -la "$CI_PROJECT_DIR/artifacts/"
-    - dotnet nuget push "$CI_PROJECT_DIR/artifacts/*.nupkg" --source $NUGET_SOURCE --api-key $NUGET_API_KEY --skip-duplicate
+  resource_group: cfet-nuget-publish
+  timeout: 40m
+  dependencies:
+    - versionBuild
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - bash ci/publish-via-github.sh
