@@ -44,10 +44,10 @@ CFET2 的核心运行时。它提供 `Hub`、Thing、资源访问、Sample、中
 
 ## 快速开始
 
-以下命令安装 Core 3.3.0。使用下文的 WS 编码、级别默认值或 MQTT 发送限额配置时，需要安装包含相应配置接口的 Core 版本，并搭配支持这些配置的 CFET2App 和通信模块。
+以下命令安装 Core 3.3.1。该版本提供下文的 WS 编码、订阅级别和 MQTT 发送限额配置接口。标准宿主需搭配支持这些配置的 CFET2App 和通信模块。
 
 ```powershell
-dotnet add package CFET2Core --version 3.3.0
+dotnet add package CFET2Core --version 3.3.1
 ```
 
 最小宿主示例：
@@ -120,6 +120,24 @@ WebSocket 服务端无参数精确资源订阅复用同一校验，不支持的�
 
 ## 构建与发布
 
-当前 `.gitlab-ci.yml` 在默认分支执行版本更新、Release 测试、构建和打包，并在 publish 阶段推送 NuGet。Core、HTTP、WebSocket、MQTT 按此顺序处理依赖，先确认所需 Core 包可还原，再更新下游固定包版本。
+在 Core 仓库根目录使用 .NET 10 SDK 执行 Release 构建和测试。
 
-提交说明末尾的 `-a` 升主版本并清零次版本和修订号，`-b` 升次版本并清零修订号；没有这两个末尾标记时升修订号。独立的 `-notest` 标记跳过测试，但仍执行构建、打包和发布；组合示例为 `发布更新 -notest -b`。CI 默认遍历仓库内测试项目，执行 `dotnet test --configuration Release`；没有配置真实 Broker 开关和工具时，不能将流水线通过视为 MQTT 网络集成验证通过。
+```powershell
+dotnet build Code/CFET2Core/CFET2Core.csproj -c Release
+dotnet test Code/CodeTest/CodeTest.csproj -c Release
+```
+
+默认分支的 GitLab `versionBuild` 任务确定包版本，执行 Release 测试和构建，并生成 `artifacts/*.nupkg`。版本递增时，CI 将项目文件中的新版本回写到默认分支。
+
+GitLab 的 `publish` 任务调用发布脚本，把包交给共享 GitHub 发布仓库并等待结果。GitHub Actions 通过 NuGet Trusted Publishing 将包上传到 NuGet.org，发布结果回传到 GitLab 流水线。 [GitLab 流水线配置](.gitlab-ci.yml) · [发布脚本](ci/publish-via-github.sh)
+
+| 提交标记 | 行为 |
+| --- | --- |
+| 缺省 | 递增补丁版本 |
+| 末尾 `-b` | 递增次版本，补丁版本归零 |
+| 末尾 `-a` | 递增主版本，次版本和补丁版本归零 |
+| `-sameversion` | 使用项目当前版本执行构建和发布流程，省略版本回写 |
+| `-notest` | 跳过测试，继续构建、打包和发布 |
+| `[skip ci]` | 跳过整个流水线，适用于仅需更新文档的提交 |
+
+先确认 Core 流水线发布成功且新包能从 NuGet.org 还原，再同步 CI 的版本回写，并将本轮需要更新的通信模块改为引用实际发布的 Core 版本。相关通信模块包可还原后，最后更新 CFET2App 的包引用。
