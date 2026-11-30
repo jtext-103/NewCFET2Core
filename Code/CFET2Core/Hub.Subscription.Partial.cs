@@ -37,7 +37,7 @@ namespace Jtext103.CFET2.Core
         {
             if (!IsRemoteUri(uri)) return new EventFilter(Regex.Escape(uri.IsAbsoluteUri ? uri.PathAndQuery : resourceUri), eventType);
             var host = myMaster.MyEventHub.GetFullHost(uri.Scheme, uri.Host, uri.Port);
-            return new EventFilter(Regex.Escape(uri.PathAndQuery), eventType, 0, host);
+            return new EventFilter(Regex.Escape(uri.PathAndQuery), eventType) { Host = EventHub.NormalizeHost(host) };
         }
     }
 }

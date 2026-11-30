@@ -16,7 +16,11 @@ namespace Jtext103.CFET2.Core.Config
         public static int MqttResourceLeaseTimeoutSeconds { get; set; } = 600;
         public static int MqttLeaseScanIntervalSeconds { get; set; } = 1;
         public static int MqttOperationTimeoutSeconds { get; set; } = 10;
-        private static MqttConfiguration ConfiguredMqtt() => new MqttConfiguration(MqttBrokerHost, MqttBrokerPort, MqttClientId, MqttSourceHttpBaseUri, MqttKeepAliveSeconds, MqttDemandRenewIntervalSeconds, MqttResourceLeaseTimeoutSeconds, MqttLeaseScanIntervalSeconds, MqttOperationTimeoutSeconds);
+        public static int MqttEventSendMaxPayloadBytes { get; set; } = MqttConfiguration.DefaultEventSendMaxPayloadBytes;
+        private static MqttConfiguration ConfiguredMqtt() => new MqttConfiguration(
+            MqttBrokerHost, MqttBrokerPort, MqttClientId, MqttSourceHttpBaseUri, MqttKeepAliveSeconds,
+            MqttDemandRenewIntervalSeconds, MqttResourceLeaseTimeoutSeconds, MqttLeaseScanIntervalSeconds,
+            MqttOperationTimeoutSeconds, MqttEventSendMaxPayloadBytes);
         private static void ValidateMqttJsonType(string name, JToken value)
         {
             switch (name)
@@ -30,6 +34,7 @@ namespace Jtext103.CFET2.Core.Config
                 case "MqttResourceLeaseTimeoutSeconds": if (value.Type == JTokenType.Integer) return; break;
                 case "MqttLeaseScanIntervalSeconds": if (value.Type == JTokenType.Integer) return; break;
                 case "MqttOperationTimeoutSeconds": if (value.Type == JTokenType.Integer) return; break;
+                case "MqttEventSendMaxPayloadBytes": if (value.Type == JTokenType.Integer) return; break;
                 default: return;
             }
             throw new ArgumentException("Invalid " + name + ": unexpected JSON type.", name);
@@ -43,7 +48,8 @@ namespace Jtext103.CFET2.Core.Config
             MqttInteger(values, "MqttDemandRenewIntervalSeconds", 300),
             MqttInteger(values, "MqttResourceLeaseTimeoutSeconds", 600),
             MqttInteger(values, "MqttLeaseScanIntervalSeconds", 1),
-            MqttInteger(values, "MqttOperationTimeoutSeconds", 10));
+            MqttInteger(values, "MqttOperationTimeoutSeconds", 10),
+            MqttInteger(values, "MqttEventSendMaxPayloadBytes", MqttConfiguration.DefaultEventSendMaxPayloadBytes));
         private static int MqttInteger(Dictionary<string, string> values, string name, int fallback)
         {
             if (!values.TryGetValue(name, out var raw)) return fallback;
@@ -62,6 +68,7 @@ namespace Jtext103.CFET2.Core.Config
             MqttResourceLeaseTimeoutSeconds = config.ResourceLeaseTimeoutSeconds;
             MqttLeaseScanIntervalSeconds = config.LeaseScanIntervalSeconds;
             MqttOperationTimeoutSeconds = config.OperationTimeoutSeconds;
+            MqttEventSendMaxPayloadBytes = config.EventSendMaxPayloadBytes;
         }
         private static void AddMqtt(Dictionary<string, string> values)
         {
@@ -74,6 +81,7 @@ namespace Jtext103.CFET2.Core.Config
             values.Add("MqttResourceLeaseTimeoutSeconds", MqttResourceLeaseTimeoutSeconds.ToString(CultureInfo.InvariantCulture));
             values.Add("MqttLeaseScanIntervalSeconds", MqttLeaseScanIntervalSeconds.ToString(CultureInfo.InvariantCulture));
             values.Add("MqttOperationTimeoutSeconds", MqttOperationTimeoutSeconds.ToString(CultureInfo.InvariantCulture));
+            values.Add("MqttEventSendMaxPayloadBytes", MqttEventSendMaxPayloadBytes.ToString(CultureInfo.InvariantCulture));
         }
     }
 }

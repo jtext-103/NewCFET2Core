@@ -171,6 +171,8 @@ public class SlowResourceReadTests
                 json["ResourceMinDelta"] = GlobalConfig.ResourceMinDelta;
                 json["EventPublishTransports"] = Newtonsoft.Json.Linq.JArray.Parse(GlobalConfig.Get()["EventPublishTransports"]);
                 json["WebSocketPortOffset"] = GlobalConfig.WebSocketPortOffset;
+                json["PerformanceLevel"] = GlobalConfig.EventPerformanceLevel;
+                json["MqttEventSendMaxPayloadBytes"] = GlobalConfig.MqttEventSendMaxPayloadBytes;
                 foreach (var key in config.Keys.Where(k => (k.StartsWith("Mqtt") && k.EndsWith("Seconds")) || k == "MqttBrokerPort"))
                     json[key] = int.Parse(config[key], System.Globalization.CultureInfo.InvariantCulture);
                 System.IO.File.WriteAllText(path, json.ToString());

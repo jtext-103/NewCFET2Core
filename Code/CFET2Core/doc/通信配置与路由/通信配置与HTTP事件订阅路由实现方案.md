@@ -1,7 +1,6 @@
 # 通信配置与 HTTP 事件订阅路由实现方案
 
-日期：2026-10-13  
-状态：已实现并完成本地验收；未提交或发布。
+原始方案记录于 2026 年 10 月 13 日，当时已实现并完成本地验收。新增的 WS 和 MQTT 配置见 [事件编码与发送限额](#事件编码与发送限额)。
 
 文档归属：Core 公共配置和事件路由由 newcfet2core 管理，因此本方案保存在 Core 文档目录；WS 与标准应用为配套接入。下述跨仓库命令从多仓库工作区根目录执行，单独检出 Core 时不包含 WS 和应用项目。
 
@@ -96,3 +95,37 @@ dotnet build newcfet2app/CFET2APP/CFET2APP.csproj --no-restore -v quiet -p:Warni
 标准宿主已支持 MQTT。本文早期“拒绝 MQTT 启动”的进程测试和本地 Core ProjectReference 描述仅属于原阶段记录，不代表当前行为。当前各模块固定依赖 Core 3.2.0，APP 的真实标准宿主测试位于 `newcfet2app/CFET2APP.Tests`。
 
 标准宿主始终注册两个事件模块；仅 MQTT 发布时 WS 服务端关闭，不计算本地监听端口，但保留 WS 客户端订阅。开启 WS 服务端时才校验本地 HTTP 端口加偏移的结果。MQTT 配置与来源校验、双发布、默认 Broker 连接和部署准备见 [APP 配置](../../../../../newcfet2app/CFET2APP/Config/README.md)。早期测试数字保留原日期，本次文档更新未重跑测试。
+
+## 事件编码与发送限额
+
+以下字段可分别加入已有的 `GlobalConfig.json`。保留 `IP`、`Port`、`Accept` 等既有字段。此示例请求 WS MessagePack 级别 1，并将 MQTT 单条发送限额设为 128 KiB。
+
+```json
+{
+  "encoding": "messagepack",
+  "PerformanceLevel": 1,
+  "MqttEventSendMaxPayloadBytes": 131072
+}
+```
+
+| 配置字段 | JSON 类型和有效值 | 缺省值 | Core 读取接口 |
+| --- | --- | --- | --- |
+| `encoding` | 字符串 `"json"` 或 `"messagepack"` | `"json"` | `GlobalConfig.EventEncoding` |
+| `PerformanceLevel` | 整数 `0` 或 `1` | `0` | `GlobalConfig.EventPerformanceLevel` |
+| `MqttEventSendMaxPayloadBytes` | 1 至 1,048,576 的整数，单位为字节 | 65,536（64 KiB） | `GlobalConfig.MqttEventSendMaxPayloadBytes`、`MqttConfiguration.EventSendMaxPayloadBytes` |
+
+配置文件使用表中的字段名和取值。字段缺省时分别使用各自默认值。显式配置错误类型或超出范围时，启动配置校验会报告字段名。`GlobalConfig.Get()` 和 `Set()` 使用字符串字典。构造 JSON 配置文件时，两个整数配置项应写成 JSON 数字。标准宿主在启动时读取配置，修改后重启生效。 [配置解析](../../Config/GlobalConfig.cs) · [MQTT 配置](../../Config/GlobalConfig.Mqtt.cs)
+
+### WS 订阅默认值
+
+标准宿主将两个 WS 配置项传给出站客户端。只设置 `"encoding": "messagepack"` 会请求级别 0 的完整事件。级别 1 发送精简事件，携带样本值及可选的时间戳。服务端按连接确认 `messagepack-v1`，缺少确认时使用 JSON。握手和控制消息使用 JSON，HTTP 资源响应继续由 `Accept` 选择编码。
+
+`EventFilter.RequestedPerformanceLevel` 为 `null` 时，WS 客户端采用全局级别。兼容属性 `EventFilter.PerformanceLevel` 在未指定时仍读作 0，显式赋值为 0 则要求完整事件。远程精确资源订阅会继承客户端默认级别。同一聚合组有任一订阅实际要求级别 0 时，远端订阅使用级别 0。 [事件过滤器](../../Event/EventFilter.cs) · [远程精确订阅](../../Hub.Subscription.Partial.cs)
+
+### MQTT 单条事件发送限额
+
+同时启用 WS 和 MQTT 发布时，WS 事件使用该连接协商出的 JSON 或 MessagePack 编码。MQTT 事件使用 UTF-8 JSON，并通过 `Context` 传输样本。
+
+Core 将限额保存在 `EventCommunicationConfiguration.Mqtt` 快照中，标准宿主将其传给 MQTT 模块。模块按完整事件 JSON 的 UTF-8 字节数检查发送限额，包含消息字段和样本 `Context`。恰好达到限额的事件可以入队，超限事件在发送入队前丢弃并记录 `MessageTooLarge`。该配置作用于 MQTT 事件发送。 [MQTT 配置快照](../../Config/MqttConfiguration.cs)
+
+配置组合的 Core Release 回归于 2026 年 11 月 30 日通过 391 项测试。配置测试覆盖默认值、合法值及错误类型，并验证 MQTT 限额通过启动配置快照读取。 [WS 配置测试](../../../CodeTest/Event/EventEncodingConfigTests.cs) · [MQTT 配置测试](../../../CodeTest/Event/MqttConfigurationTests.cs)

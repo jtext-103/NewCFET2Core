@@ -27,6 +27,7 @@ namespace Jtext103.CFET2.Core.Test.Event
             Assert.AreEqual("http://source-a:8000", mqtt.SourceHttpBaseUri);
             Assert.AreEqual("localhost", mqtt.BrokerHost); Assert.AreEqual(1883, mqtt.BrokerPort);
             Assert.AreEqual(300, mqtt.DemandRenewIntervalSeconds); Assert.AreEqual(600, mqtt.ResourceLeaseTimeoutSeconds);
+            Assert.AreEqual(65536, mqtt.EventSendMaxPayloadBytes);
             GlobalConfig.IP = "http://changed"; GlobalConfig.Port = "9000"; GlobalConfig.MqttBrokerPort = 1999;
             Assert.AreEqual("http://source-a:8000", mqtt.SourceHttpBaseUri); Assert.AreEqual(1883, mqtt.BrokerPort);
             var standalone = new EventCommunicationConfiguration(new[] { EventTransport.WebSocket }, EventTransport.WebSocket, 1);
@@ -39,12 +40,14 @@ namespace Jtext103.CFET2.Core.Test.Event
             input["MqttKeepAliveSeconds"] = "0"; input["MqttDemandRenewIntervalSeconds"] = "20";
             input["MqttResourceLeaseTimeoutSeconds"] = "60"; input["MqttLeaseScanIntervalSeconds"] = "2";
             input["MqttOperationTimeoutSeconds"] = "5";
+            input["MqttEventSendMaxPayloadBytes"] = "1048576";
             GlobalConfig.Set(input); var round = GlobalConfig.Get(); GlobalConfig.Set(round);
             foreach (var pair in input) Assert.AreEqual(pair.Value, GlobalConfig.Get()[pair.Key], pair.Key);
             HubMaster.InjectHubToModule(this); mounted = true;
             var mqtt = MyHub.ActiveEventCommunicationConfiguration.Mqtt;
             Assert.AreEqual("http://advertised:9000/", mqtt.SourceHttpBaseUri); Assert.AreEqual("fixed", mqtt.ClientId);
             Assert.AreEqual(0, mqtt.KeepAliveSeconds); Assert.AreEqual(60, mqtt.ResourceLeaseTimeoutSeconds);
+            Assert.AreEqual(1048576, mqtt.EventSendMaxPayloadBytes);
         }
         [TestMethod]
         [DataRow("MqttBrokerHost", "http://broker")]
@@ -59,6 +62,9 @@ namespace Jtext103.CFET2.Core.Test.Event
         [DataRow("MqttOperationTimeoutSeconds", "300")]
         [DataRow("MqttOperationTimeoutSeconds", "4294968")]
         [DataRow("MqttOperationTimeoutSeconds", "1.5")]
+        [DataRow("MqttEventSendMaxPayloadBytes", "0")]
+        [DataRow("MqttEventSendMaxPayloadBytes", "1048577")]
+        [DataRow("MqttEventSendMaxPayloadBytes", "1.5")]
         public void InvalidInputDoesNotPartiallyApply(string key, string value)
         {
             GlobalConfig.Set(Input()); var before = JsonConvert.SerializeObject(GlobalConfig.Get());
@@ -87,6 +93,25 @@ namespace Jtext103.CFET2.Core.Test.Event
                 valid["MqttClientId"] = JValue.CreateNull(); valid["MqttSourceHttpBaseUri"] = JValue.CreateNull();
                 File.WriteAllText(path, valid.ToString()); GlobalConfig.Populate(path);
                 Assert.IsNull(GlobalConfig.Get()["MqttClientId"]); Assert.IsNull(GlobalConfig.Get()["MqttSourceHttpBaseUri"]);
+            }
+            finally { File.Delete(path); }
+        }
+
+        [TestMethod] public void EventSendLimitInJsonMustBeAnInteger()
+        {
+            var path = Path.GetTempFileName();
+            try
+            {
+                var doc = JObject.FromObject(Input());
+                doc["EventPublishTransports"] = new JArray("Mqtt");
+                doc["MqttEventSendMaxPayloadBytes"] = 131072;
+                File.WriteAllText(path, doc.ToString());
+                GlobalConfig.Populate(path);
+                Assert.AreEqual(131072, GlobalConfig.MqttEventSendMaxPayloadBytes);
+
+                doc["MqttEventSendMaxPayloadBytes"] = "131072";
+                File.WriteAllText(path, doc.ToString());
+                Assert.Throws<ArgumentException>(() => GlobalConfig.Populate(path));
             }
             finally { File.Delete(path); }
         }

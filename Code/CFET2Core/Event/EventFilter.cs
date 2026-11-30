@@ -25,7 +25,16 @@ namespace Jtext103.CFET2.Core.Event
         /// <summary>
         /// only applicable for remote event, 0 for lowest full sample,, 1 for minimum overhead
         /// </summary>
-        public int PerformanceLevel { get; set; } = 0;
+        public int PerformanceLevel
+        {
+            get => RequestedPerformanceLevel ?? 0;
+            set => RequestedPerformanceLevel = value;
+        }
+
+        /// <summary>Explicit subscription level, if the caller supplied one.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        [System.Text.Json.Serialization.JsonIgnore]
+        public int? RequestedPerformanceLevel { get; private set; }
 
         /// <summary>Resource subscriptions exclude Cfet2NoEvent sources; ordinary event subscriptions do not.</summary>
         public bool IsResourceSubscription { get; set; }
@@ -42,7 +51,6 @@ namespace Jtext103.CFET2.Core.Event
         public EventFilter()
         {
             Host = "";
-            PerformanceLevel = 0;
         }
 
         /// <summary>
@@ -111,7 +119,7 @@ namespace Jtext103.CFET2.Core.Event
                 new SourceAndTypeFilter { Source = item.Source, EventType = item.EventType }));
             (resourceRegexMatches, eventTypeRegexMatches) = makeRegexFilter(SourcesAndTypes);
             Host = EventHub.NormalizeHost(oldFilter.Host);
-            PerformanceLevel = oldFilter.PerformanceLevel;
+            RequestedPerformanceLevel = oldFilter.RequestedPerformanceLevel;
             IsResourceSubscription = oldFilter.IsResourceSubscription;
         }
 

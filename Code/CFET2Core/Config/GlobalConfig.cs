@@ -40,6 +40,8 @@ namespace Jtext103.CFET2.Core.Config
         public static string IP { get; set; }
         public static string Port { get; set; }
         public static string Accept { get; set; }
+        public static string EventEncoding { get; private set; } = "json";
+        public static int EventPerformanceLevel { get; private set; }
         public static int LogRetentionDays { get; set; } = DefaultLogRetentionDays;
         public static int ResourceObservationIntervalMs { get; set; } = DefaultResourceObservationIntervalMs;
         public static int WebSocketResubscribeIntervalMs { get; set; } = DefaultWebSocketResubscribeIntervalMs;
@@ -65,7 +67,9 @@ namespace Jtext103.CFET2.Core.Config
             {
                 var value = property.Value;
                 ValidateMqttJsonType(property.Name, value);
-                if ((property.Name == "HttpEventSubscriptionTransport" && value.Type != JTokenType.String) ||
+                if ((property.Name == "encoding" && value.Type != JTokenType.String) ||
+                    (property.Name == "PerformanceLevel" && value.Type != JTokenType.Integer) ||
+                    (property.Name == "HttpEventSubscriptionTransport" && value.Type != JTokenType.String) ||
                     (property.Name == "WebSocketPortOffset" && value.Type != JTokenType.Integer) ||
                     (property.Name == "EventPublishTransports" && value.Type != JTokenType.Array))
                     throw new ArgumentException("Invalid " + property.Name + ": unexpected JSON type.", property.Name);
@@ -82,6 +86,8 @@ namespace Jtext103.CFET2.Core.Config
             configDict.Add("IP", IP);
             configDict.Add("Port", Port);
             configDict.Add("Accept", Accept);
+            configDict.Add("encoding", EventEncoding);
+            configDict.Add("PerformanceLevel", EventPerformanceLevel.ToString(System.Globalization.CultureInfo.InvariantCulture));
             configDict.Add("LogRetentionDays", LogRetentionDays.ToString());
             configDict.Add("ResourceObservationIntervalMs", ResourceObservationIntervalMs.ToString());
             configDict.Add("WebSocketResubscribeIntervalMs", WebSocketResubscribeIntervalMs.ToString());
@@ -116,7 +122,15 @@ namespace Jtext103.CFET2.Core.Config
             var retention = configDict.TryGetValue("LogRetentionDays", out var retentionRaw) ? ParseLogRetentionDays(retentionRaw) : DefaultLogRetentionDays;
             var interval = configDict.TryGetValue("ResourceObservationIntervalMs", out var intervalRaw) ? ParseResourceObservationIntervalMs(intervalRaw) : DefaultResourceObservationIntervalMs;
             var resubscribe = configDict.TryGetValue("WebSocketResubscribeIntervalMs", out var resubscribeRaw) ? ParseWebSocketResubscribeIntervalMs(resubscribeRaw) : DefaultWebSocketResubscribeIntervalMs;
+            var encoding = configDict.TryGetValue("encoding", out var requestedEncoding) ? requestedEncoding : "json";
+            if (encoding != "json" && encoding != "messagepack")
+                throw new ArgumentException("Invalid encoding: expected json or messagepack.", "encoding");
+            var level = configDict.TryGetValue("PerformanceLevel", out var requestedLevel) ? requestedLevel : "0";
+            if (level != "0" && level != "1")
+                throw new ArgumentException("Invalid PerformanceLevel: expected 0 or 1.", "PerformanceLevel");
             ApplyMqtt(mqtt);
+            EventEncoding = encoding;
+            EventPerformanceLevel = level == "1" ? 1 : 0;
             IP = ip;
             Port = port;
             Accept = accept;

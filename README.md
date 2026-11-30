@@ -40,11 +40,11 @@ CFET2 的核心运行时。它提供 `Hub`、Thing、资源访问、Sample、中
 - 支持本地与远程事件订阅分离、Host 归一化与隔离、事件路由表和并发安全订阅清理。
 - 支持日志、中间件、配置和 Sample 上下文。
 - 已实现本地与远程 `SubscribeResource`、`[Cfet2Event]` 原生事件标识，以及符合资格的标量和容器资源内部周期观测。远程路径通过资源模块取得初始值，再经事件模块注册订阅；WebSocket 服务端已接入精确和正则资源订阅。完整 HTTP + WebSocket 应用链路的验证范围须以实际测试记录为准。
-- 已实现 `AutoObserveList` / `AutoDenyList`、公共资源快照比较、`Thing.PublishResourceIfChanged`、minDelta 阈值和 HTTP 事件订阅传输选择配置。当前项目版本为 3.3.0，APP 和通信模块均固定引用 Core 3.3.0；旧版包不能作为这些能力的依据。
+- 已实现 `AutoObserveList` / `AutoDenyList`、公共资源快照比较、`Thing.PublishResourceIfChanged`、minDelta 阈值和 HTTP 事件订阅传输选择配置。
 
 ## 快速开始
 
-安装 Core：
+以下命令安装 Core 3.3.0。使用下文的 WS 编码、级别默认值或 MQTT 发送限额配置时，需要安装包含相应配置接口的 Core 版本，并搭配支持这些配置的 CFET2App 和通信模块。
 
 ```powershell
 dotnet add package CFET2Core --version 3.3.0
@@ -67,6 +67,8 @@ public sealed class MyHost : CFET2Host
 - 库目标框架为 `netstandard2.0`；测试项目使用 .NET 10。
 - `EventHub.Subscribe(EventFilter, Action<EventArg>)` 是已标记 `[Obsolete]` 的本地/远程事件过滤订阅接口，不等同于资源级 `Subscribe`，也不能订阅 `status`、`config` 等资源。
 - 从源码运行测试：`dotnet test .\Code\CodeTest\CodeTest.csproj`。
+
+标准宿主启动时从 `GlobalConfig.json` 读取出站 WS 的 `encoding` 和 `PerformanceLevel`，缺省为 `"json"` 和整数 `0`。订阅显式指定的级别优先，包括显式指定 `0`。MQTT 的 `MqttEventSendMaxPayloadBytes` 是单条事件发送限额，缺省为 65,536 字节（64 KiB），接受 1 至 1,048,576 的 JSON 整数。 [配置示例与生效规则](Code/CFET2Core/doc/通信配置与路由/通信配置与HTTP事件订阅路由实现方案.md#事件编码与发送限额)
 
 ## 资源自动观测的类型边界
 

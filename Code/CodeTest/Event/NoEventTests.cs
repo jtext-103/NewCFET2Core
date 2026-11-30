@@ -172,7 +172,12 @@ public class NoEventTests : CFET2Host
         Assert.AreEqual(noEvent ? 0 : 1, events.SubscribeCount);
         Assert.AreEqual(noEvent ? ResourceSubscriptionStatus.Skipped : ResourceSubscriptionStatus.Created, sub.Status);
         if (noEvent) Assert.IsNull(sub.InitialValue);
-        else Assert.IsTrue(events.LastFilter.IsResourceSubscription);
+        else
+        {
+            Assert.IsTrue(events.LastFilter.IsResourceSubscription);
+            Assert.IsNull(events.LastFilter.RequestedPerformanceLevel);
+            Assert.AreEqual(0, events.LastFilter.PerformanceLevel);
+        }
     }
 
     [TestMethod]

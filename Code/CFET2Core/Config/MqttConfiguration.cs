@@ -9,6 +9,9 @@ namespace Jtext103.CFET2.Core.Config
     /// <summary>Immutable MQTT settings. Source is an HTTP origin, never a broker address.</summary>
     public sealed class MqttConfiguration
     {
+        internal const int DefaultEventSendMaxPayloadBytes = 64 * 1024;
+        private const int MaxEventSendPayloadBytes = 1024 * 1024;
+
         public string BrokerHost { get; }
         public int BrokerPort { get; }
         public string ClientId { get; }
@@ -18,10 +21,19 @@ namespace Jtext103.CFET2.Core.Config
         public int ResourceLeaseTimeoutSeconds { get; }
         public int LeaseScanIntervalSeconds { get; }
         public int OperationTimeoutSeconds { get; }
+        public int EventSendMaxPayloadBytes { get; }
 
         public MqttConfiguration(string brokerHost = "localhost", int brokerPort = 1883, string clientId = null,
             string sourceHttpBaseUri = null, int keepAliveSeconds = 30, int demandRenewIntervalSeconds = 300,
             int resourceLeaseTimeoutSeconds = 600, int leaseScanIntervalSeconds = 1, int operationTimeoutSeconds = 10)
+            : this(brokerHost, brokerPort, clientId, sourceHttpBaseUri, keepAliveSeconds, demandRenewIntervalSeconds,
+                resourceLeaseTimeoutSeconds, leaseScanIntervalSeconds, operationTimeoutSeconds, DefaultEventSendMaxPayloadBytes)
+        {
+        }
+
+        internal MqttConfiguration(string brokerHost, int brokerPort, string clientId, string sourceHttpBaseUri,
+            int keepAliveSeconds, int demandRenewIntervalSeconds, int resourceLeaseTimeoutSeconds,
+            int leaseScanIntervalSeconds, int operationTimeoutSeconds, int eventSendMaxPayloadBytes)
         {
             if (string.IsNullOrWhiteSpace(brokerHost) || Uri.CheckHostName(brokerHost) == UriHostNameType.Unknown)
                 throw new ArgumentException("Expected a broker hostname/IP without scheme or port.", nameof(brokerHost));
@@ -33,6 +45,9 @@ namespace Jtext103.CFET2.Core.Config
             ValidateTimer(resourceLeaseTimeoutSeconds, nameof(resourceLeaseTimeoutSeconds));
             ValidateTimer(leaseScanIntervalSeconds, nameof(leaseScanIntervalSeconds));
             ValidateTimer(operationTimeoutSeconds, nameof(operationTimeoutSeconds));
+            if (eventSendMaxPayloadBytes < 1 || eventSendMaxPayloadBytes > MaxEventSendPayloadBytes)
+                throw new ArgumentOutOfRangeException("MqttEventSendMaxPayloadBytes", eventSendMaxPayloadBytes,
+                    $"MQTT event payload limit must be between 1 and {MaxEventSendPayloadBytes} bytes.");
             if ((long)resourceLeaseTimeoutSeconds < 2L * demandRenewIntervalSeconds ||
                 (long)resourceLeaseTimeoutSeconds - demandRenewIntervalSeconds <= (long)operationTimeoutSeconds + leaseScanIntervalSeconds)
                 throw new ArgumentException("Lease must cover twice renewal and leave more than operation timeout plus scan interval.");
@@ -40,6 +55,7 @@ namespace Jtext103.CFET2.Core.Config
             KeepAliveSeconds = keepAliveSeconds; DemandRenewIntervalSeconds = demandRenewIntervalSeconds;
             ResourceLeaseTimeoutSeconds = resourceLeaseTimeoutSeconds; LeaseScanIntervalSeconds = leaseScanIntervalSeconds;
             OperationTimeoutSeconds = operationTimeoutSeconds;
+            EventSendMaxPayloadBytes = eventSendMaxPayloadBytes;
         }
         private static void ValidateTimer(int seconds, string name)
         {
@@ -74,7 +90,8 @@ namespace Jtext103.CFET2.Core.Config
             }
             if (publishing && source == null) throw new ArgumentException("MQTT publishing requires a valid source HTTP origin.", "MqttSourceHttpBaseUri");
             return new MqttConfiguration(BrokerHost, BrokerPort, ClientId, source, KeepAliveSeconds,
-                DemandRenewIntervalSeconds, ResourceLeaseTimeoutSeconds, LeaseScanIntervalSeconds, OperationTimeoutSeconds);
+                DemandRenewIntervalSeconds, ResourceLeaseTimeoutSeconds, LeaseScanIntervalSeconds, OperationTimeoutSeconds,
+                EventSendMaxPayloadBytes);
         }
     }
 }
