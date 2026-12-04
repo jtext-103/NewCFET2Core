@@ -89,7 +89,9 @@ WebSocket 服务端无参数精确资源订阅复用同一校验，不支持的�
 
 `Thing.PublishResourceIfChanged` 为主动发布提供独立快照和按路径保存的比较基准，支持参数化事件路径，并使用同一 minDelta 配置；首次调用发布，返回 true 仅表示 Core 接受入队。直接 `Publish` / `PublishResource` 不执行阈值比较，也不更新该辅助函数的基准。
 
-`AutoObserveList` 在全部 Thing.Start 成功后建立常驻观察；`AutoDenyList` 禁止自动轮询，不屏蔽主动事件。列表、阈值和通信选择均采用启动配置快照，修改后重建 Core 或重启应用。HTTP 事件订阅通过 `HttpEventSubscriptionTransport` 选取事件模块，WebSocket 地址使用 `WebSocketPortOffset`（默认 1）；标准宿主已支持 MQTT 单发布、WS/MQTT 双发布和 HTTP 事件订阅走 MQTT；HTTP 初读仍由资源模块完成。MQTT 配置随 Core 创建形成不可变快照，标准宿主始终注册 MQTT，默认 WS 配置也会异步连接 localhost:1883。配置示例见 [APP 事件通信配置](../newcfet2app/CFET2APP/Config/README.md)。
+`AutoObserveList` 在全部 Thing.Start 成功后建立常驻观察；`AutoDenyList` 禁止自动轮询，不屏蔽主动事件。列表、阈值和通信选择均采用启动配置快照，修改后重建 Core 或重启应用。HTTP 事件订阅通过 `HttpEventSubscriptionTransport` 选取事件模块，WebSocket 地址使用 `WebSocketPortOffset`（默认 1）。HTTP 初读仍由资源模块完成。
+
+MQTT 配置在创建 Core 时形成不可变快照。标准宿主默认通过 WebSocket 发布和订阅事件。只有 `EventPublishTransports` 包含 `"Mqtt"`，或 `HttpEventSubscriptionTransport` 为 `"Mqtt"` 时，宿主才注册 MQTT 模块并异步连接 Broker。可单独通过 MQTT 发布，也可同时通过 WS 和 MQTT 发布。[APP 事件通信配置](../newcfet2app/CFET2APP/Config/README.md)
 
 ## 文档
 
