@@ -143,3 +143,13 @@ GitLab 的 `publish` 任务调用发布脚本，把包交给共享 GitHub 发布
 | `[skip ci]` | 跳过整个流水线，适用于仅需更新文档的提交 |
 
 先确认 Core 流水线发布成功且新包能从 NuGet.org 还原，再同步 CI 的版本回写，并将本轮需要更新的通信模块改为引用实际发布的 Core 版本。相关通信模块包可还原后，最后更新 CFET2App 的包引用。
+
+## 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。
+
+## 如何引用
+
+如果您在研究中使用了 [CFET2 Core](https://github.com/jtext-103/NewCFET2Core)，请在论文中注明组件名称、版本和仓库地址，并引用以下介绍 CFET 框架的论文。
+
+Wei Zheng, Yuxing Wang, Ming Zhang, Zhou Yang, Yuan Pan. Designing CODAC system for tokamaks using web technology. *Fusion Engineering and Design*, 146 (2019), 2379–2383. [DOI: 10.1016/j.fusengdes.2019.03.195](https://doi.org/10.1016/j.fusengdes.2019.03.195)
